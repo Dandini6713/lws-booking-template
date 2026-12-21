@@ -28,6 +28,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
       ) : (
         <BookingFlow
           services={config.services}
+          staff={config.pickStaff ? config.staff.map(({ id, name, role, services }) => ({ id, name, role, services })) : []}
           dates={bookableDates()}
           liveSlots={features.liveSlots}
           deposit={deposit}

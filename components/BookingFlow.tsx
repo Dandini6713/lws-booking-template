@@ -6,9 +6,12 @@ import type { Service } from "@/business.config";
 import { prettyDate, prettyTime } from "@/lib/time";
 import Summary from "./Summary";
 
-type Slot = { time: string; iso: string };
+type Slot = { time: string; iso: string; staff: string[] };
+type Person = { id: string; name: string; role?: string; services?: string[] };
 type Props = {
   services: Service[];
+  /** People customers can choose between. Empty = no choice offered. */
+  staff: Person[];
   dates: string[];
   liveSlots: boolean;
   deposit: number | null;
@@ -23,13 +26,14 @@ const windows = [
 
 const titles = ["What are you booking?", "When suits you?", "Your details"];
 
-export default function BookingFlow({ services, dates, liveSlots, deposit, policy }: Props) {
+export default function BookingFlow({ services, staff, dates, liveSlots, deposit, policy }: Props) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(dates[0] ?? null);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
+  const [staffId, setStaffId] = useState<string | null>(null);
   const [win, setWin] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "", company: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -38,6 +42,10 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   const service = useMemo(() => services.find((s) => s.id === serviceId) ?? null, [services, serviceId]);
+  // Only offer a choice when more than one person does this service.
+  const team = useMemo(() => (service ? staff.filter((p) => !p.services || p.services.includes(service.id)) : []), [staff, service]);
+  const person = team.find((p) => p.id === staffId) ?? null;
+  const slotsUrl = (d: string, sid: string) => `/api/availability?date=${d}&service=${sid}${person ? `&staff=${person.id}` : ""}`;
 
   // Load free times whenever the service or day changes.
   useEffect(() => {
@@ -45,14 +53,15 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
     let live = true;
     setSlots(null);
     setSlot(null);
-    fetch(`/api/availability?date=${date}&service=${service.id}`)
+    fetch(slotsUrl(date, service.id))
       .then((r) => r.json())
       .then((j) => live && setSlots(j.slots ?? []))
       .catch(() => live && setSlots([]));
     return () => {
       live = false;
     };
-  }, [liveSlots, service, date]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveSlots, service, date, person?.id]);
 
   // Move focus to the new step heading so screen readers follow along.
   const firstRender = useRef(true);
@@ -75,7 +84,7 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ serviceId, start: slot?.iso, date, window: win, ...form }),
+        body: JSON.stringify({ serviceId, staffId: person?.id ?? null, start: slot?.iso, date, window: win, ...form }),
       });
       const j = await res.json();
       if (res.status === 422) return setErrors(j.errors ?? {});
@@ -83,7 +92,7 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
         setNotice(j.error);
         setStep(1);
         setSlots(null);
-        const r = await fetch(`/api/availability?date=${date}&service=${serviceId}`).then((x) => x.json());
+        const r = await fetch(slotsUrl(date!, serviceId!)).then((x) => x.json());
         setSlots(r.slots ?? []);
         return;
       }
@@ -155,6 +164,8 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
                     aria-pressed={s.id === serviceId}
                     onClick={() => {
                       setServiceId(s.id);
+                      // Keep the chosen person only if they do the new service too.
+                      if (staffId && !staff.some((p) => p.id === staffId && (!p.services || p.services.includes(s.id)))) setStaffId(null);
                       setStep(1);
                     }}
                   >
@@ -173,6 +184,22 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
 
         {step === 1 && (
           <div className="panel" key="s1">
+            {liveSlots && team.length > 1 && (
+              <div className="who">
+                <p className="subhead">Who would you like?</p>
+                <div className="chips" role="group" aria-label="Who would you like?">
+                  <button className="chip" aria-pressed={!person} onClick={() => setStaffId(null)}>
+                    Whoever is free
+                  </button>
+                  {team.map((p) => (
+                    <button key={p.id} className="chip chip-person" aria-pressed={person?.id === p.id} onClick={() => setStaffId(p.id)}>
+                      <span>{p.name}</span>
+                      {p.role && <small>{p.role}</small>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="days" role="group" aria-label="Choose a day">
               {dates.map((d) => {
                 const [, m] = d.split("-");
@@ -208,7 +235,10 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
                       ))}
                     </div>
                   ) : (
-                    <div className="empty">Nothing free on this day. Swipe along to see the next open days.</div>
+                    <div className="empty">
+                      {person ? `${person.name} has nothing free on this day.` : "Nothing free on this day."} Swipe along to see the next open days
+                      {person ? ", or choose whoever is free." : "."}
+                    </div>
                   )
                 ) : (
                   <>
@@ -258,6 +288,7 @@ export default function BookingFlow({ services, dates, liveSlots, deposit, polic
       <Summary
         rows={[
           { label: "Service", value: service ? `${service.name}${service.price !== null ? `, £${service.price}` : ""}` : null },
+          ...(team.length > 1 && liveSlots ? [{ label: "With", value: person ? person.name : service ? "Whoever is free" : null }] : []),
           { label: "When", value: whenText },
           ...(deposit ? [{ label: "Deposit", value: `£${deposit} today, the rest on the day` }] : []),
         ]}

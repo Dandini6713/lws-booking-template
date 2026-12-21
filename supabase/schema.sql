@@ -31,3 +31,24 @@ create index if not exists bookings_status_idx on public.bookings (status);
 -- so the public (anon) key can't read or write customer details.
 alter table public.bookings enable row level security;
 revoke all on public.bookings from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Staff diaries (added Dec 2026). Safe to run again on an existing project.
+-- ---------------------------------------------------------------------------
+alter table public.bookings add column if not exists staff_id   text;
+alter table public.bookings add column if not exists staff_name text;
+
+-- The database itself refuses two live bookings for the same person at overlapping times,
+-- so two customers pressing Book at the same moment can never both win.
+create extension if not exists btree_gist;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'bookings_no_overlap') then
+    alter table public.bookings
+      add constraint bookings_no_overlap
+      exclude using gist (staff_id with =, tstzrange(start_at, end_at) with &&)
+      where (status <> 'cancelled' and staff_id is not null and start_at is not null and end_at is not null);
+  end if;
+end $$;
+
+create index if not exists bookings_staff_idx on public.bookings (staff_id, start_at) where status <> 'cancelled';

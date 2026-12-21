@@ -10,6 +10,11 @@ import { dateIn, prettyDate, prettyTime, timeIn } from "./time";
 
 const tz = config.hours.timezone;
 
+/** "Cut and finish with Jess", or just the service when there are no diaries. */
+export function withWho(what: string, b: Booking) {
+  return b.staff_name ? `${what} with ${b.staff_name}` : what;
+}
+
 export function when(b: Booking) {
   if (b.start_at) {
     const ms = Date.parse(b.start_at);
@@ -67,7 +72,7 @@ const footer = `\n\n${name}\n${config.business.address}\n${config.business.phone
 export async function notifyNew(b: Booking) {
   const isQuote = b.kind === "quote";
   const isRequest = b.kind === "request";
-  const what = isQuote ? b.job_type ?? "Quote request" : b.service_name ?? "Appointment";
+  const what = isQuote ? b.job_type ?? "Quote request" : withWho(b.service_name ?? "Appointment", b);
 
   // To the customer
   const customerSubject = isQuote
@@ -98,9 +103,22 @@ export async function notifyNew(b: Booking) {
 }
 
 export async function notifyReminder(b: Booking) {
-  const what = b.service_name ?? "your appointment";
+  const what = withWho(b.service_name ?? "your appointment", b);
   await sendEmail(b.email, `See you soon: ${what}`, `Hi ${first(b.name)},\n\nJust a reminder that you're booked in for ${what} on ${when(b)}.\n\n${config.copy.cancellationPolicy}${footer}`);
   await sendSms(b.phone, `${name}: reminder, ${what} ${when(b)}. ${config.copy.cancellationPolicy}`);
+}
+
+/** A deposit landed after its hold ran out and someone else had taken the time. Only the owner hears about it. */
+export async function notifyPaidClash(b: Booking) {
+  const lines = [
+    `Deposit paid but the time had gone: ${b.service_name ?? "appointment"}`,
+    `${b.name} paid £${b.deposit_amount ?? 0} at the very end of the 30 minute hold, after the time (${when(b)}) was booked by someone else.`,
+    `Please call them to pick another time, or refund the deposit in Stripe.`,
+    `Phone: ${b.phone}`,
+    `Email: ${b.email}`,
+  ];
+  await sendEmail(config.business.notifyEmail, lines[0], lines.join("\n"));
+  await sendSms(config.business.notifyPhone, lines.slice(0, 1).concat(lines.slice(3, 4)).join("\n"));
 }
 
 export async function notifyReview(b: Booking) {

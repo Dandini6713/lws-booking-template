@@ -19,6 +19,20 @@ export type Service = {
 
 export type DayHours = { open: string; close: string } | null; // "09:00" 24h, null = closed
 
+/** One person with their own diary. Leave `staff` empty to use `capacity` (chairs) instead. */
+export type StaffMember = {
+  id: string;
+  name: string;
+  /** Shown under the name, e.g. "Senior stylist". */
+  role?: string;
+  /** Service ids this person does. Leave out for every service. */
+  services?: string[];
+  /** Their own working week (0 = Sunday). Leave out to follow the business hours. Must sit inside them. */
+  week?: Record<number, DayHours>;
+  /** Their days off, "YYYY-MM-DD" (holidays, training). */
+  off?: string[];
+};
+
 const config = {
   business: {
     name: "Aurora Colour Studio",
@@ -97,9 +111,27 @@ const config = {
     minNotice: 120,
     /** Dates closed, "YYYY-MM-DD". */
     closedDates: ["2026-12-25", "2026-12-26", "2027-01-01"],
-    /** How many customers can be booked at the same time (chairs, staff). */
+    /** How many customers can be booked at the same time (chairs). Ignored when `staff` is filled in. */
     capacity: 1,
   },
+
+  /**
+   * Staff diaries. Each person has their own hours, services and days off, and customers can pick
+   * who they see or take whoever is free. Empty list = one shared diary sized by `capacity`.
+   */
+  staff: [
+    { id: "jess", name: "Jess", role: "Owner and colourist" },
+    {
+      id: "amir",
+      name: "Amir",
+      role: "Stylist",
+      services: ["cut", "blowdry", "consult"],
+      week: { 0: null, 1: null, 2: null, 3: { open: "12:00", close: "17:30" }, 4: { open: "10:00", close: "20:00" }, 5: { open: "09:00", close: "17:30" }, 6: { open: "08:30", close: "15:00" } },
+    },
+  ] as StaffMember[],
+
+  /** Let customers choose a person. Off = always "whoever is free". */
+  pickStaff: true,
 
   payments: {
     currency: "gbp",

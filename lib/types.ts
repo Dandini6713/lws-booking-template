@@ -9,6 +9,9 @@ export type Booking = {
   status: Status;
   service_id: string | null;
   service_name: string | null;
+  /** Staff diaries only: who the appointment is with. */
+  staff_id: string | null;
+  staff_name: string | null;
   /** Live slot bookings only. */
   start_at: string | null;
   end_at: string | null;
@@ -27,7 +30,9 @@ export type Booking = {
   reminder_sent: boolean;
 };
 
-export type NewBooking = Omit<Booking, "id" | "created_at" | "status" | "deposit_status" | "reminder_sent"> & {
+export type NewBooking = Omit<Booking, "id" | "created_at" | "status" | "deposit_status" | "reminder_sent" | "staff_id" | "staff_name"> & {
+  staff_id?: string | null;
+  staff_name?: string | null;
   status?: Status;
   deposit_status?: Booking["deposit_status"];
 };

@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import config from "@/business.config";
 import type { Booking } from "./types";
 
@@ -43,4 +44,22 @@ export async function depositCheckout(b: Booking, origin: string): Promise<strin
 export async function sessionPaid(sessionId: string, bookingId: string) {
   const s = await stripe(`checkout/sessions/${encodeURIComponent(sessionId)}`);
   return s.payment_status === "paid" && s.client_reference_id === bookingId;
+}
+
+/**
+ * Checks a webhook really came from Stripe (the Stripe-Signature header, HMAC SHA-256 over
+ * "timestamp.body" with STRIPE_WEBHOOK_SECRET) and isn't a replay older than five minutes.
+ */
+export function verifyWebhook(raw: string, header: string | null, secret: string, now = Date.now()): boolean {
+  if (!header || !secret) return false;
+  const parts = header.split(",").map((p) => p.split("=") as [string, string]);
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  if (!t || Math.abs(now / 1000 - t) > 300) return false;
+  const expected = createHmac("sha256", secret).update(`${t}.${raw}`).digest();
+  return parts
+    .filter(([k]) => k === "v1")
+    .some(([, v]) => {
+      const got = Buffer.from(v ?? "", "hex");
+      return got.length === expected.length && timingSafeEqual(got, expected);
+    });
 }
