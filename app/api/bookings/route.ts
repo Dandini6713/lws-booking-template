@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import config, { features } from "@/business.config";
+import { currentBusiness } from "@/lib/business";
 import { SlotTaken, bookingsBetween, createBooking } from "@/lib/store";
-import { bookableDates, dayWindow, freeSlots, pickStaff } from "@/lib/slots";
+import { bookableDates, dayWindow, freeSlots, pickStaff, rulesOf } from "@/lib/slots";
 import { notifyNew } from "@/lib/notify";
 import { depositCheckout, stripeReady } from "@/lib/stripe";
 import { clean, contactErrors } from "@/lib/validate";
@@ -11,6 +11,10 @@ import type { Window } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const biz = await currentBusiness();
+  if (!biz) return NextResponse.json({ error: "No booking page here" }, { status: 404 });
+  const { settings: config, features } = biz;
+  const rules = rulesOf(config);
   const body = await req.json().catch(() => ({}));
 
   // Bots fill every field, people never see this one.
@@ -38,9 +42,9 @@ export async function POST(req: Request) {
   if (!features.liveSlots) {
     const date = clean(body.date, 10);
     const window = (["morning", "afternoon", "evening"] as Window[]).find((w) => w === body.window) ?? null;
-    if (!bookableDates().includes(date)) return NextResponse.json({ error: "Please choose an open day" }, { status: 400 });
-    const b = await createBooking({ ...base, kind: "request", start_at: null, end_at: null, preferred_date: date, preferred_window: window });
-    await notifyNew(b);
+    if (!bookableDates(rules).includes(date)) return NextResponse.json({ error: "Please choose an open day" }, { status: 400 });
+    const b = await createBooking(biz, { ...base, kind: "request", start_at: null, end_at: null, preferred_date: date, preferred_window: window });
+    await notifyNew(biz, b);
     return NextResponse.json({ id: b.id });
   }
 
@@ -49,10 +53,10 @@ export async function POST(req: Request) {
   const start = Date.parse(startIso);
   if (!start) return NextResponse.json({ error: "Please choose a time" }, { status: 400 });
   const date = dateIn(start, config.hours.timezone);
-  const { from, to } = dayWindow(date);
+  const { from, to } = dayWindow(date, config.hours.timezone);
   const asked = config.pickStaff && typeof body.staffId === "string" ? config.staff.find((s) => s.id === body.staffId) ?? null : null;
-  const dayBookings = await bookingsBetween(from, to);
-  const slot = freeSlots(date, service, dayBookings, { staffId: asked?.id ?? null }).find((s) => s.iso === new Date(start).toISOString());
+  const dayBookings = await bookingsBetween(biz, from, to);
+  const slot = freeSlots(date, service, dayBookings, { staffId: asked?.id ?? null, rules }).find((s) => s.iso === new Date(start).toISOString());
   const gone = NextResponse.json({ error: "Sorry, that time has just gone. Please pick another.", taken: true }, { status: 409 });
   if (!slot) return gone;
   // With diaries, the appointment goes in one person's diary: the one asked for, or whoever is free and least busy.
@@ -60,10 +64,10 @@ export async function POST(req: Request) {
   if (config.staff.length && !staffId) return gone;
   const member = config.staff.find((s) => s.id === staffId) ?? null;
 
-  const takeDeposit = features.payments && config.payments.deposit > 0 && stripeReady();
+  const takeDeposit = features.payments && config.payments.deposit > 0 && stripeReady(biz);
   let b;
   try {
-    b = await createBooking({
+    b = await createBooking(biz, {
       ...base,
       kind: "booking",
       staff_id: member?.id ?? null,
@@ -83,10 +87,10 @@ export async function POST(req: Request) {
 
   if (takeDeposit) {
     const origin = req.headers.get("origin") ?? new URL(req.url).origin;
-    const url = await depositCheckout(b, origin);
+    const url = await depositCheckout(biz, b, origin);
     return NextResponse.json({ id: b.id, checkout: url });
   }
 
-  await notifyNew(b);
+  await notifyNew(biz, b);
   return NextResponse.json({ id: b.id });
 }

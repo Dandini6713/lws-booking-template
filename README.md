@@ -23,6 +23,24 @@ Set `tier` in `business.config.ts`. Any single feature can be overridden by hand
 
 Set `mode` to `"booking"` for salons, clinics and anything with appointments, or `"quote"` for trades (job type, description, postcode, contact).
 
+## LWS booking service (the £39 a month add-on)
+
+The same code runs as one service for every LWS client, so a fix or a new feature reaches them all at once.
+
+- Turn it on with `BOOKING_SERVICE=on` and the Supabase keys. Each client is a row in the `businesses` table: a slug, their booking addresses, their settings as JSON (the same shape as `business.config.ts`, see `examples/business.example.json`), a hashed dashboard password and their connected Stripe account.
+- Requests are matched to a client by web address: their own (`book.theirsalon.co.uk`, a CNAME to Vercel) or `<slug>.<BOOKING_ROOT_DOMAIN>`. An address nobody owns shows a not found page.
+- Every booking query is scoped to the client, and the database refuses overlapping bookings for one person inside one business.
+- Email goes from LWS's Resend under the client's name, replies go to the client. Deposits use Stripe Connect: LWS's key acts on the client's own account, so the money lands with them and no client keys are kept. Text messages are off on the add-on unless switched on per client (`"features": { "sms": true }`).
+- One reminder job covers every client; one client's failure doesn't stop the rest.
+- Fonts are served from the app itself (`public/fonts`, listed in `lib/fonts.ts`), so customers' browsers are never sent to Google.
+
+**Adding a client**
+
+1. Copy `examples/business.example.json`, fill in their services, hours, staff and colours.
+2. `node scripts/add-business.mts their-slug their.json --host book.theirsite.co.uk --password "<at least 10 characters>"`. It checks the settings and prints SQL; nothing is sent anywhere.
+3. Paste the SQL into Supabase > SQL Editor and Run. Running it again updates the client.
+4. Add `book.theirsite.co.uk` to the Vercel project and a CNAME at their DNS. Once their Stripe account is connected, run step 2 again with `--stripe acct_...`.
+
 ## Demo mode
 
 With no Supabase keys the app runs on sample bookings in memory. Deploy it as is and you have a working preview link for the buyer within minutes. The dashboard password in demo mode is `demo`.

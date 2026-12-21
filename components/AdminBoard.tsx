@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import config from "@/business.config";
 import type { Booking, Status } from "@/lib/types";
 import { addDays, dateIn, prettyDate, prettyTime, timeIn } from "@/lib/time";
 
@@ -14,12 +13,16 @@ export default function AdminBoard({
   tz,
   demo,
   mode,
+  services,
+  staff,
 }: {
   bookings: Booking[];
   name: string;
   tz: string;
   demo: boolean;
   mode: "booking" | "quote";
+  services: { id: string; price: number | null }[];
+  staff: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [bookings, setBookings] = useState(initial);
@@ -48,7 +51,7 @@ export default function AdminBoard({
 
   const [tab, setTab] = useState<Tab>(groups.action.length ? "action" : "today");
 
-  const prices = Object.fromEntries(config.services.map((s) => [s.id, s.price ?? 0]));
+  const prices = Object.fromEntries(services.map((s) => [s.id, s.price ?? 0]));
   const weekTotal = (who ? bookings.filter((b) => b.staff_id === who) : bookings)
     .filter((b) => b.status !== "cancelled" && b.status !== "pending" && dayOf(b) >= today && dayOf(b) < weekEnd)
     .reduce((n, b) => n + (b.service_id ? prices[b.service_id] ?? 0 : 0), 0);
@@ -114,12 +117,12 @@ export default function AdminBoard({
         </div>
       </header>
 
-      {config.staff.length > 1 && (
+      {staff.length > 1 && (
         <div className="chips staff-filter" role="group" aria-label="Show diary">
           <button className="chip" aria-pressed={!who} onClick={() => setWho(null)}>
             Everyone
           </button>
-          {config.staff.map((p) => (
+          {staff.map((p) => (
             <button key={p.id} className="chip" aria-pressed={who === p.id} onClick={() => setWho(p.id)}>
               {p.name}
             </button>

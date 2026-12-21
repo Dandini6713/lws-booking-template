@@ -1,10 +1,13 @@
-import config from "@/business.config";
+import { currentBusiness } from "@/lib/business";
 import { getBooking } from "@/lib/store";
 
 /** Calendar file for the confirmation page's "Add to calendar" button. Works on iPhone, Android and Outlook. */
 export async function GET(req: Request) {
+  const biz = await currentBusiness();
+  if (!biz) return new Response("Not found", { status: 404 });
+  const config = biz.settings;
   const id = new URL(req.url).searchParams.get("id") ?? "";
-  const b = await getBooking(id);
+  const b = await getBooking(biz, id);
   if (!b?.start_at || !b.end_at) return new Response("Not found", { status: 404 });
 
   const stamp = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");

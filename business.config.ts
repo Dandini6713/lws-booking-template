@@ -5,7 +5,8 @@
  */
 
 export type Mode = "booking" | "quote";
-export type Tier = "basic" | "standard" | "premium";
+/** basic, standard and premium are the Fiverr packages; "addon" is the LWS £39 a month booking add-on. */
+export type Tier = "basic" | "standard" | "premium" | "addon";
 
 export type Service = {
   id: string;
@@ -147,12 +148,28 @@ const config = {
   },
 };
 
+/** Everything one business's booking page reads. In the LWS service each business stores this as JSON. */
+export type Settings = Omit<typeof config, "mode" | "tier"> & {
+  mode: Mode;
+  tier: Tier;
+  /** Override single feature switches for one business. */
+  features?: Partial<Features>;
+};
+
+export type Features = { dashboard: boolean; sms: boolean; payments: boolean; reminders: boolean; liveSlots: boolean };
+
 /** Feature switches derived from the tier. Override any line by hand if a client needs it. */
-const tiers: Record<Tier, { dashboard: boolean; sms: boolean; payments: boolean; reminders: boolean; liveSlots: boolean }> = {
+const tiers: Record<Tier, Features> = {
   basic: { dashboard: false, sms: false, payments: false, reminders: false, liveSlots: false },
   standard: { dashboard: true, sms: true, payments: false, reminders: false, liveSlots: true },
   premium: { dashboard: true, sms: true, payments: true, reminders: true, liveSlots: true },
+  // Text messages cost per message, so they're switched on per client rather than included.
+  addon: { dashboard: true, sms: false, payments: true, reminders: true, liveSlots: true },
 };
 
-export const features = tiers[config.tier];
-export default config;
+export function featuresFor(s: Pick<Settings, "tier" | "features">): Features {
+  return { ...tiers[s.tier], ...s.features };
+}
+
+export const features = featuresFor(config);
+export default config as Settings;

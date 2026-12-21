@@ -1,4 +1,4 @@
-import config, { type DayHours, type Service, type StaffMember } from "@/business.config";
+import config, { type DayHours, type Service, type Settings, type StaffMember } from "@/business.config";
 import { addDays, dateIn, hhmm, minutes, weekdayOf, zonedToUtc } from "./time";
 
 /** A free start time. `staff` lists who is free for the whole appointment (empty when there are no diaries). */
@@ -19,7 +19,9 @@ export type Rules = {
   staff: StaffMember[];
 };
 
-export const rules: Rules = { ...config.hours, staff: config.staff };
+export const rulesOf = (s: Pick<Settings, "hours" | "staff">): Rules => ({ ...s.hours, staff: s.staff ?? [] });
+
+export const rules: Rules = rulesOf(config);
 
 /** Open days customers can pick from, today onwards. */
 export function bookableDates(r: Rules = rules, now = Date.now()): string[] {

@@ -5,6 +5,8 @@ export type Window = "morning" | "afternoon" | "evening";
 export type Booking = {
   id: string;
   created_at: string;
+  /** LWS booking service only: which client this belongs to. Null in single mode. */
+  business_id?: string | null;
   kind: Kind;
   status: Status;
   service_id: string | null;

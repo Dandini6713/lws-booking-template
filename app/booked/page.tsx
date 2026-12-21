@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import config from "@/business.config";
+import { currentBusiness } from "@/lib/business";
 import Chrome from "@/components/Chrome";
 import { confirmDeposit, getBooking } from "@/lib/store";
 import { sessionPaid } from "@/lib/stripe";
@@ -9,19 +9,21 @@ export const dynamic = "force-dynamic";
 
 export default async function Booked({ searchParams }: { searchParams: Promise<{ id?: string; session_id?: string }> }) {
   const { id, session_id } = await searchParams;
-  if (!id) notFound();
-  let b = await getBooking(id);
+  const biz = await currentBusiness();
+  if (!id || !biz) notFound();
+  const config = biz.settings;
+  let b = await getBooking(biz, id);
   if (!b) notFound();
 
   // Back from Stripe: confirm the deposit, then send the confirmations that were held back.
   if (session_id && b.deposit_status === "pending") {
     try {
-      if (await sessionPaid(session_id, b.id)) {
+      if (await sessionPaid(biz, session_id, b.id)) {
         // The Stripe webhook may have confirmed it already; only whoever flips it sends the emails.
-        const done = await confirmDeposit(b.id);
-        if (done?.clash) await notifyPaidClash(done.booking);
-        else if (done) await notifyNew(done.booking);
-        b = done?.booking ?? (await getBooking(b.id)) ?? b;
+        const done = await confirmDeposit(biz, b.id);
+        if (done?.clash) await notifyPaidClash(biz, done.booking);
+        else if (done) await notifyNew(biz, done.booking);
+        b = done?.booking ?? (await getBooking(biz, b.id)) ?? b;
       }
     } catch (e) {
       console.error("[deposit check failed]", e);
@@ -64,7 +66,7 @@ export default async function Booked({ searchParams }: { searchParams: Promise<{
           {!isQuote && (
             <div>
               <dt>When</dt>
-              <dd>{when(b)}</dd>
+              <dd>{when(biz, b)}</dd>
             </div>
           )}
           {b.deposit_status === "paid" && b.deposit_amount && (

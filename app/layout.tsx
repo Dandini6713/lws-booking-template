@@ -1,43 +1,44 @@
 import type { Metadata, Viewport } from "next";
-import config from "@/business.config";
+import { currentBusiness, single } from "@/lib/business";
+import { fontCss } from "@/lib/fonts";
 import "./globals.css";
 
-const { business, brand, copy, mode } = config;
-
-export const metadata: Metadata = {
-  title: `Book with ${business.name}`,
-  description: mode === "quote" ? copy.quoteHeroLine : copy.heroLine,
-  appleWebApp: { capable: true, title: business.shortName, statusBarStyle: "default" },
-};
-
-export const viewport: Viewport = {
-  themeColor: brand.colours.paper,
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-};
-
-function fontHref() {
-  const fam = (f: string) => `family=${f.replace(/ /g, "+")}:wght@400;500;600;700`;
-  const fams = Array.from(new Set([brand.displayFont, brand.bodyFont])).map(fam).join("&");
-  return `https://fonts.googleapis.com/css2?${fams}&display=swap`;
+async function settings() {
+  return ((await currentBusiness()) ?? single).settings;
 }
 
-const vars = `:root{
+export async function generateMetadata(): Promise<Metadata> {
+  // An address no client owns: say nothing about anyone, and keep it out of search.
+  if (!(await currentBusiness())) return { title: "Not found", robots: { index: false, follow: false } };
+  const { business, copy, mode } = await settings();
+  return {
+    title: `Book with ${business.name}`,
+    description: mode === "quote" ? copy.quoteHeroLine : copy.heroLine,
+    appleWebApp: { capable: true, title: business.shortName, statusBarStyle: "default" },
+  };
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const { brand } = await settings();
+  return { themeColor: brand.colours.paper, width: "device-width", initialScale: 1, viewportFit: "cover" };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { brand } = await settings();
+  const fonts = fontCss(brand.displayFont, brand.bodyFont);
+  // Colours and radius are checked as hex and px before they get here, so they're safe inside <style>.
+  const vars = `${fonts.faces}:root{
   --ink:${brand.colours.ink};--paper:${brand.colours.paper};--surface:${brand.colours.surface};
   --accent:${brand.colours.accent};--accent-ink:${brand.colours.accentInk};--muted:${brand.colours.muted};
   --line:${brand.colours.line};--radius:${brand.radius};
-  --font-display:"${brand.displayFont}";--font-body:"${brand.bodyFont}";
+  --font-display:${fonts.display};--font-body:${fonts.body};
 }`;
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-GB">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link rel="stylesheet" href={fontHref()} />
+        {fonts.preload.map((href) => (
+          <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="" />
+        ))}
         <style dangerouslySetInnerHTML={{ __html: vars }} />
       </head>
       <body>{children}</body>

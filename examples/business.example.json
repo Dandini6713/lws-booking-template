@@ -1,0 +1,34 @@
+{
+  "business": {
+    "name": "Example Beauty Rooms",
+    "shortName": "Example",
+    "phone": "0151 000 0000",
+    "email": "hello@example.co.uk",
+    "address": "1 Example Street, Prescot L34",
+    "website": "https://example.co.uk",
+    "notifyEmail": "hello@example.co.uk"
+  },
+  "mode": "booking",
+  "tier": "addon",
+  "brand": {
+    "displayFont": "Fraunces",
+    "bodyFont": "DM Sans",
+    "colours": { "ink": "#2b2420", "paper": "#f6f1ea", "surface": "#fffdf9", "accent": "#7a4b3a", "accentInk": "#ffffff", "muted": "#7d716a", "line": "#e5dbd0" },
+    "radius": "10px"
+  },
+  "services": [
+    { "id": "facial", "name": "Signature facial", "duration": 60, "price": 55 },
+    { "id": "brows", "name": "Brow shape and tint", "duration": 30, "price": 22 },
+    { "id": "consult", "name": "Skin consultation", "duration": 20, "price": null }
+  ],
+  "hours": {
+    "week": { "2": { "open": "09:30", "close": "17:30" }, "3": { "open": "09:30", "close": "17:30" }, "4": { "open": "09:30", "close": "20:00" }, "5": { "open": "09:30", "close": "17:30" }, "6": { "open": "09:00", "close": "15:00" } },
+    "closedDates": ["2026-12-25", "2026-12-26", "2027-01-01"]
+  },
+  "staff": [
+    { "id": "owner", "name": "Sam", "role": "Owner and therapist" },
+    { "id": "junior", "name": "Ali", "role": "Therapist", "services": ["brows", "consult"], "off": ["2027-01-15"] }
+  ],
+  "payments": { "deposit": 10 },
+  "reminders": { "hoursBefore": 24, "reviewLink": "" }
+}

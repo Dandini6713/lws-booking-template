@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import config, { features } from "@/business.config";
+import { notFound } from "next/navigation";
+import { currentBusiness } from "@/lib/business";
 import { isOwner } from "@/lib/auth";
 import { isDemo, listBookings } from "@/lib/store";
 import AdminBoard from "@/components/AdminBoard";
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Bookings", robots: { index: false, follow: false } };
 
 export default async function Admin() {
+  const biz = await currentBusiness();
+  if (!biz) notFound();
+  const { settings: config, features } = biz;
   if (!features.dashboard) {
     return (
       <div className="shell" style={{ padding: "64px 20px" }}>
@@ -17,9 +21,9 @@ export default async function Admin() {
       </div>
     );
   }
-  if (!(await isOwner())) return <Login name={config.business.name} demo={isDemo} />;
+  if (!(await isOwner(biz))) return <Login name={config.business.name} demo={isDemo} />;
 
-  const bookings = await listBookings();
+  const bookings = await listBookings(biz);
   return (
     <AdminBoard
       bookings={bookings}
@@ -27,6 +31,8 @@ export default async function Admin() {
       tz={config.hours.timezone}
       demo={isDemo}
       mode={config.mode}
+      services={config.services.map(({ id, price }) => ({ id, price }))}
+      staff={config.staff.map(({ id, name }) => ({ id, name }))}
     />
   );
 }

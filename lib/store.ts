@@ -1,26 +1,25 @@
 import "server-only";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import config from "@/business.config";
 import type { Booking, NewBooking } from "./types";
 import { addDays, dateIn, zonedToUtc } from "./time";
 import { hoursOn, staffFor } from "./slots";
 
+import { db, isDemo } from "./db";
+import type { Biz } from "./business";
+
 /**
- * Data layer. With SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY set it uses Supabase.
- * Without them it runs in demo mode: an in-memory store seeded with sample bookings,
- * so a preview link works the moment it's deployed, before any accounts exist.
+ * Data layer. Supabase when keys are set, otherwise demo mode (sample bookings in memory, single mode only).
+ * Every query is scoped to one business, so in the LWS service one client can never see another's bookings.
  */
 
-export const isDemo = !(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+export { isDemo };
 
-let client: SupabaseClient | null = null;
-function db() {
-  if (!client) {
-    client = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: { persistSession: false },
-    });
-  }
-  return client;
+type Filterable = { eq(col: string, v: unknown): unknown; is(col: string, v: null): unknown };
+
+/** Narrows any bookings query to one business. Supabase's builder types are too deep to spell out here. */
+function scoped<Q>(q: Q, biz: Biz): Q {
+  const f = q as unknown as Filterable;
+  return (biz.id ? f.eq("business_id", biz.id) : f.is("business_id", null)) as Q;
 }
 
 // ---------- demo store ----------
@@ -88,7 +87,7 @@ function demo() {
 // ---------- public API ----------
 
 /** Bookings that overlap a UTC window, excluding cancelled. Used for slot checks. */
-export async function bookingsBetween(fromIso: string, toIso: string): Promise<Pick<Booking, "start_at" | "end_at" | "staff_id">[]> {
+export async function bookingsBetween(biz: Biz, fromIso: string, toIso: string): Promise<Pick<Booking, "start_at" | "end_at" | "staff_id">[]> {
   // An unpaid deposit holds the slot for 30 minutes (the Stripe checkout lifetime), then releases it.
   const holdCutoff = new Date(Date.now() - 30 * 60000).toISOString();
   if (isDemo) {
@@ -99,9 +98,7 @@ export async function bookingsBetween(fromIso: string, toIso: string): Promise<P
         b.start_at && b.end_at && b.start_at < toIso && b.end_at > fromIso,
     );
   }
-  const { data, error } = await db()
-    .from("bookings")
-    .select("start_at,end_at,staff_id")
+  const { data, error } = await scoped(db().from("bookings").select("start_at,end_at,staff_id"), biz)
     .neq("status", "cancelled")
     .or(`deposit_status.neq.pending,created_at.gt.${holdCutoff}`)
     .lt("start_at", toIso)
@@ -110,14 +107,12 @@ export async function bookingsBetween(fromIso: string, toIso: string): Promise<P
   return data ?? [];
 }
 
-export async function listBookings(): Promise<Booking[]> {
+export async function listBookings(biz: Biz): Promise<Booking[]> {
   if (isDemo) {
     return [...demo()].sort((a, b) => (a.start_at ?? a.created_at).localeCompare(b.start_at ?? b.created_at));
   }
   const since = new Date(Date.now() - 1000 * 60 * 60 * 24 * 14).toISOString();
-  const { data, error } = await db()
-    .from("bookings")
-    .select("*")
+  const { data, error } = await scoped(db().from("bookings").select("*"), biz)
     .or(`start_at.gte.${since},start_at.is.null`)
     .order("start_at", { ascending: true, nullsFirst: false })
     .limit(500);
@@ -125,13 +120,24 @@ export async function listBookings(): Promise<Booking[]> {
   return (data ?? []) as Booking[];
 }
 
-export async function getBooking(id: string): Promise<Booking | null> {
+export async function getBooking(biz: Biz, id: string): Promise<Booking | null> {
   if (isDemo) return demo().find((b) => b.id === id) ?? null;
-  const { data } = await db().from("bookings").select("*").eq("id", id).maybeSingle();
+  if (!UUID.test(id)) return null;
+  const { data } = await scoped(db().from("bookings").select("*").eq("id", id), biz).maybeSingle();
   return (data as Booking) ?? null;
 }
 
-export async function createBooking(input: NewBooking): Promise<Booking> {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Which business a booking belongs to, for Stripe webhooks that arrive without a web address. */
+export async function businessOfBooking(id: string): Promise<{ business_id: string | null } | null> {
+  if (isDemo) return demo().some((b) => b.id === id) ? { business_id: null } : null;
+  if (!UUID.test(id)) return null;
+  const { data } = await db().from("bookings").select("business_id").eq("id", id).maybeSingle();
+  return (data as { business_id: string | null }) ?? null;
+}
+
+export async function createBooking(biz: Biz, input: NewBooking): Promise<Booking> {
   const row = {
     status: "pending" as const,
     deposit_status: "none" as const,
@@ -139,13 +145,14 @@ export async function createBooking(input: NewBooking): Promise<Booking> {
     ...input,
     staff_id: input.staff_id ?? null,
     staff_name: input.staff_name ?? null,
+    business_id: biz.id,
   };
   if (isDemo) {
     const b: Booking = { ...row, id: `demo-${crypto.randomUUID().slice(0, 8)}`, created_at: new Date().toISOString() };
     demo().push(b);
     return b;
   }
-  if (row.start_at) await releaseStaleHolds();
+  if (row.start_at) await releaseStaleHolds(biz);
   const { data, error } = await db().from("bookings").insert(row).select("*").single();
   // 23P01: the database's own no-overlap rule caught two people booking the same person at once.
   if (error?.code === "23P01") throw new SlotTaken();
@@ -161,11 +168,9 @@ export class SlotTaken extends Error {
 }
 
 /** Unpaid deposit holds older than 30 minutes are cancelled, so the no-overlap rule lets the time go. */
-async function releaseStaleHolds() {
+async function releaseStaleHolds(biz: Biz) {
   const cutoff = new Date(Date.now() - 30 * 60000).toISOString();
-  const { error } = await db()
-    .from("bookings")
-    .update({ status: "cancelled" })
+  const { error } = await scoped(db().from("bookings").update({ status: "cancelled" }), biz)
     .eq("status", "pending")
     .eq("deposit_status", "pending")
     .lt("created_at", cutoff);
@@ -176,16 +181,14 @@ async function releaseStaleHolds() {
  * Marks a deposit paid and confirms the booking, once. Both the Stripe webhook and the confirmation
  * page call this; only the caller that actually flips it gets the booking back, so emails go once.
  */
-export async function confirmDeposit(id: string): Promise<{ booking: Booking; clash: boolean } | null> {
+export async function confirmDeposit(biz: Biz, id: string): Promise<{ booking: Booking; clash: boolean } | null> {
   if (isDemo) {
     const b = demo().find((x) => x.id === id);
     if (!b || b.deposit_status !== "pending") return null;
     Object.assign(b, { deposit_status: "paid", status: "confirmed" });
     return { booking: b, clash: false };
   }
-  const { data, error } = await db()
-    .from("bookings")
-    .update({ deposit_status: "paid", status: "confirmed" })
+  const { data, error } = await scoped(db().from("bookings").update({ deposit_status: "paid", status: "confirmed" }), biz)
     .eq("id", id)
     .eq("deposit_status", "pending")
     .select("*")
@@ -193,9 +196,7 @@ export async function confirmDeposit(id: string): Promise<{ booking: Booking; cl
   if (error?.code === "23P01") {
     // Paid right at the end of the hold, after someone else took the time. Keep the money on record
     // and leave the booking cancelled so the owner can rebook or refund; never double book.
-    const { data: paid, error: e2 } = await db()
-      .from("bookings")
-      .update({ deposit_status: "paid" })
+    const { data: paid, error: e2 } = await scoped(db().from("bookings").update({ deposit_status: "paid" }), biz)
       .eq("id", id)
       .eq("deposit_status", "pending")
       .select("*")
@@ -208,42 +209,38 @@ export async function confirmDeposit(id: string): Promise<{ booking: Booking; cl
 }
 
 /** Stripe said the checkout expired unpaid: free the time straight away. */
-export async function releaseHold(id: string): Promise<void> {
+export async function releaseHold(biz: Biz, id: string): Promise<void> {
   if (isDemo) {
     const b = demo().find((x) => x.id === id);
     if (b && b.deposit_status === "pending" && b.status === "pending") b.status = "cancelled";
     return;
   }
-  const { error } = await db()
-    .from("bookings")
-    .update({ status: "cancelled" })
+  const { error } = await scoped(db().from("bookings").update({ status: "cancelled" }), biz)
     .eq("id", id)
     .eq("status", "pending")
     .eq("deposit_status", "pending");
   if (error) throw error;
 }
 
-export async function updateBooking(id: string, patch: Partial<Booking>): Promise<Booking | null> {
+export async function updateBooking(biz: Biz, id: string, patch: Partial<Booking>): Promise<Booking | null> {
   if (isDemo) {
     const b = demo().find((x) => x.id === id);
     if (!b) return null;
     Object.assign(b, patch);
     return b;
   }
-  const { data, error } = await db().from("bookings").update(patch).eq("id", id).select("*").single();
+  const { data, error } = await scoped(db().from("bookings").update(patch).eq("id", id), biz).select("*").single();
   if (error) throw error;
   return data as Booking;
 }
 
 /** Confirmed live bookings starting inside the reminder window that haven't had one yet. */
-export async function dueForReminder(hoursBefore: number): Promise<Booking[]> {
+export async function dueForReminder(biz: Biz, hoursBefore: number): Promise<Booking[]> {
   const now = Date.now();
   const from = new Date(now).toISOString();
   const to = new Date(now + hoursBefore * 3600000).toISOString();
   if (isDemo) return demo().filter((b) => b.status === "confirmed" && !b.reminder_sent && b.start_at && b.start_at >= from && b.start_at <= to);
-  const { data, error } = await db()
-    .from("bookings")
-    .select("*")
+  const { data, error } = await scoped(db().from("bookings").select("*"), biz)
     .eq("status", "confirmed")
     .eq("reminder_sent", false)
     .gte("start_at", from)

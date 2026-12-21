@@ -1,8 +1,8 @@
-import config from "@/business.config";
+import { currentBusiness, single } from "@/lib/business";
 
 /** Header and footer shared by every customer page. */
-export default function Chrome({ children }: { children: React.ReactNode }) {
-  const b = config.business;
+export default async function Chrome({ children }: { children: React.ReactNode }) {
+  const b = ((await currentBusiness()) ?? single).settings.business;
   return (
     <div className="shell">
       <nav className="topbar">

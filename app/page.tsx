@@ -1,16 +1,20 @@
-import config, { features } from "@/business.config";
+import { notFound } from "next/navigation";
+import { currentBusiness } from "@/lib/business";
 import BookingFlow from "@/components/BookingFlow";
 import QuoteForm from "@/components/QuoteForm";
 import Chrome from "@/components/Chrome";
-import { bookableDates } from "@/lib/slots";
+import { bookableDates, rulesOf } from "@/lib/slots";
 import { stripeReady } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ cancelled?: string }> }) {
   const { cancelled } = await searchParams;
+  const biz = await currentBusiness();
+  if (!biz) notFound();
+  const { settings: config, features } = biz;
   const { copy, mode, brand } = config;
-  const deposit = features.payments && config.payments.deposit > 0 && stripeReady() ? config.payments.deposit : null;
+  const deposit = features.payments && config.payments.deposit > 0 && stripeReady(biz) ? config.payments.deposit : null;
 
   return (
     <Chrome>
@@ -29,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         <BookingFlow
           services={config.services}
           staff={config.pickStaff ? config.staff.map(({ id, name, role, services }) => ({ id, name, role, services })) : []}
-          dates={bookableDates()}
+          dates={bookableDates(rulesOf(config))}
           liveSlots={features.liveSlots}
           deposit={deposit}
           policy={copy.cancellationPolicy}
