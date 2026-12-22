@@ -102,6 +102,13 @@ input, textarea, select { font: inherit; color: inherit; }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips .chip { padding: 11px 16px; }
+.who { margin-bottom: 22px; }
+.who .subhead { margin-top: 0; }
+.chip-person { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; line-height: 1.2; }
+.chip-person small { font-size: 0.78rem; font-weight: 400; color: var(--muted); }
+.chip-person[aria-pressed="true"] small { color: inherit; opacity: 0.85; }
+.card-who { color: var(--muted); }
+.staff-filter { margin: 14px 0 4px; }
 
 .empty { padding: 22px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); }
 .skeleton { height: 46px; border-radius: calc(var(--radius) * 0.7); background: var(--line); opacity: 0.5; animation: pulse 1.2s infinite; }
@@ -122,6 +129,11 @@ textarea.input { min-height: 110px; resize: vertical; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .fineprint { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
 .banner { padding: 14px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); margin-bottom: 18px; }
+.banner-demo { border: 1px dashed var(--accent); line-height: 1.5; }
+.banner-demo a { color: inherit; font-weight: 600; }
+.paycard { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 22px; display: grid; gap: 14px; }
+.paycard-amount { font-family: var(--font-display); font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.paycard-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
 
 /* ---------- buttons ---------- */
 .btn {

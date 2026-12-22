@@ -1,11 +1,12 @@
 import { ImageResponse } from "next/og";
-import config from "@/business.config";
+import { currentBusiness, single } from "@/lib/business";
 
 /** App icon generated from the brand colours and the first letter of the name. Swap for a real logo by adding app/icon.png. */
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 
-export default function Icon() {
+export default async function Icon() {
+  const config = ((await currentBusiness()) ?? single).settings;
   const { colours } = config.brand;
   return new ImageResponse(
     (

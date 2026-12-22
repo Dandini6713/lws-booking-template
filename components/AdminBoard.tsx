@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import config from "@/business.config";
 import type { Booking, Status } from "@/lib/types";
 import { addDays, dateIn, prettyDate, prettyTime, timeIn } from "@/lib/time";
 
@@ -14,37 +13,46 @@ export default function AdminBoard({
   tz,
   demo,
   mode,
+  services,
+  staff,
 }: {
   bookings: Booking[];
   name: string;
   tz: string;
   demo: boolean;
   mode: "booking" | "quote";
+  services: { id: string; price: number | null }[];
+  staff: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [bookings, setBookings] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
+  // With diaries, the owner can look at one person's day.
+  const [who, setWho] = useState<string | null>(null);
   const today = dateIn(Date.now(), tz);
   const weekEnd = addDays(today, 7);
 
   const dayOf = (b: Booking) => (b.start_at ? dateIn(Date.parse(b.start_at), tz) : b.preferred_date ?? dateIn(Date.parse(b.created_at), tz));
-  const needsAction = (b: Booking) => b.status === "pending";
+  // A deposit that landed after its time went to someone else needs a call to rebook or refund.
+  const lostTime = (b: Booking) => b.status === "cancelled" && b.deposit_status === "paid";
+  const needsAction = (b: Booking) => b.status === "pending" || lostTime(b);
 
   const groups = useMemo(() => {
-    const live = bookings.filter((b) => b.status !== "cancelled");
+    const mine = who ? bookings.filter((b) => b.staff_id === who) : bookings;
+    const live = mine.filter((b) => b.status !== "cancelled");
     return {
       today: live.filter((b) => dayOf(b) === today && b.status !== "pending"),
       upcoming: live.filter((b) => dayOf(b) > today && b.status !== "pending"),
-      action: bookings.filter(needsAction),
-      past: bookings.filter((b) => dayOf(b) < today || b.status === "cancelled"),
+      action: mine.filter(needsAction),
+      past: mine.filter((b) => (dayOf(b) < today || b.status === "cancelled") && !lostTime(b)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookings, today]);
+  }, [bookings, today, who]);
 
   const [tab, setTab] = useState<Tab>(groups.action.length ? "action" : "today");
 
-  const prices = Object.fromEntries(config.services.map((s) => [s.id, s.price ?? 0]));
-  const weekTotal = bookings
+  const prices = Object.fromEntries(services.map((s) => [s.id, s.price ?? 0]));
+  const weekTotal = (who ? bookings.filter((b) => b.staff_id === who) : bookings)
     .filter((b) => b.status !== "cancelled" && b.status !== "pending" && dayOf(b) >= today && dayOf(b) < weekEnd)
     .reduce((n, b) => n + (b.service_id ? prices[b.service_id] ?? 0 : 0), 0);
 
@@ -87,7 +95,7 @@ export default function AdminBoard({
         </button>
       </nav>
 
-      {demo && <div className="banner">Demo mode. These are sample bookings and changes reset when the server restarts.</div>}
+      {demo && <div className="banner">Demo dashboard. These are sample bookings plus anything people book while trying the page.</div>}
 
       <header className="admin-head">
         <h1 className="display">{prettyDate(today)}</h1>
@@ -108,6 +116,19 @@ export default function AdminBoard({
           )}
         </div>
       </header>
+
+      {staff.length > 1 && (
+        <div className="chips staff-filter" role="group" aria-label="Show diary">
+          <button className="chip" aria-pressed={!who} onClick={() => setWho(null)}>
+            Everyone
+          </button>
+          {staff.map((p) => (
+            <button key={p.id} className="chip" aria-pressed={who === p.id} onClick={() => setWho(p.id)}>
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="tabs" role="tablist">
         {tabs.map((t) => (
@@ -140,6 +161,7 @@ export default function AdminBoard({
                   </p>
                   <p className="card-sub">
                     {b.service_name ?? b.job_type}
+                    {b.staff_name && <span className="card-who"> with {b.staff_name}</span>}
                     {b.postcode ? `, ${b.postcode}` : ""}
                     {b.deposit_status === "paid" && b.deposit_amount ? `. £${b.deposit_amount} deposit paid` : ""}
                   </p>
@@ -175,6 +197,7 @@ export default function AdminBoard({
 }
 
 function label(b: Booking) {
+  if (b.status === "cancelled" && b.deposit_status === "paid") return "Paid, needs a new time";
   if (b.status === "pending") return b.deposit_status === "pending" ? "Deposit unpaid" : b.kind === "quote" ? "New enquiry" : "To confirm";
   return cap(b.status);
 }

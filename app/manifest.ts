@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
-import config from "@/business.config";
+import { currentBusiness, single } from "@/lib/business";
 
 /** Makes the app installable from the browser ("Add to Home Screen"), no app store needed. */
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const config = ((await currentBusiness()) ?? single).settings;
   return {
     name: `Book with ${config.business.name}`,
     short_name: config.business.shortName,

@@ -1,17 +1,23 @@
 import "server-only";
-import config from "@/business.config";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Biz } from "./business";
 import type { Booking } from "./types";
 
-/** Stripe Checkout over plain HTTPS. Only used when the tier includes payments and a deposit is set. */
+/**
+ * Stripe Checkout over plain HTTPS. Only used when the tier includes payments and a deposit is set.
+ * Single mode uses the client's own key. In the LWS service, LWS's platform key acts on each client's
+ * own Stripe account through Stripe Connect, so deposits land with the client and no client keys are kept.
+ */
 
-export const stripeReady = () => Boolean(process.env.STRIPE_SECRET_KEY);
+export const stripeReady = (biz: Biz) => Boolean(process.env.STRIPE_SECRET_KEY) && (biz.id === null || Boolean(biz.stripeAccount));
 
-async function stripe(path: string, init?: { method?: string; body?: URLSearchParams }) {
+async function stripe(biz: Biz, path: string, init?: { method?: string; body?: URLSearchParams }) {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: init?.method ?? "GET",
     headers: {
       Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
       "Content-Type": "application/x-www-form-urlencoded",
+      ...(biz.id && biz.stripeAccount ? { "Stripe-Account": biz.stripeAccount } : {}),
     },
     body: init?.body,
   });
@@ -20,7 +26,8 @@ async function stripe(path: string, init?: { method?: string; body?: URLSearchPa
   return json;
 }
 
-export async function depositCheckout(b: Booking, origin: string): Promise<string> {
+export async function depositCheckout(biz: Biz, b: Booking, origin: string): Promise<string> {
+  const config = biz.settings;
   const amount = Math.round(config.payments.deposit * 100);
   const body = new URLSearchParams({
     mode: "payment",
@@ -36,11 +43,30 @@ export async function depositCheckout(b: Booking, origin: string): Promise<strin
     // Unpaid holds release themselves after 30 minutes.
     expires_at: String(Math.floor(Date.now() / 1000) + 30 * 60),
   });
-  const session = await stripe("checkout/sessions", { method: "POST", body });
+  if (biz.id) body.set("metadata[business_id]", biz.id);
+  const session = await stripe(biz, "checkout/sessions", { method: "POST", body });
   return session.url as string;
 }
 
-export async function sessionPaid(sessionId: string, bookingId: string) {
-  const s = await stripe(`checkout/sessions/${encodeURIComponent(sessionId)}`);
+export async function sessionPaid(biz: Biz, sessionId: string, bookingId: string) {
+  const s = await stripe(biz, `checkout/sessions/${encodeURIComponent(sessionId)}`);
   return s.payment_status === "paid" && s.client_reference_id === bookingId;
+}
+
+/**
+ * Checks a webhook really came from Stripe (the Stripe-Signature header, HMAC SHA-256 over
+ * "timestamp.body" with STRIPE_WEBHOOK_SECRET) and isn't a replay older than five minutes.
+ */
+export function verifyWebhook(raw: string, header: string | null, secret: string, now = Date.now()): boolean {
+  if (!header || !secret) return false;
+  const parts = header.split(",").map((p) => p.split("=") as [string, string]);
+  const t = Number(parts.find(([k]) => k === "t")?.[1]);
+  if (!t || Math.abs(now / 1000 - t) > 300) return false;
+  const expected = createHmac("sha256", secret).update(`${t}.${raw}`).digest();
+  return parts
+    .filter(([k]) => k === "v1")
+    .some(([, v]) => {
+      const got = Buffer.from(v ?? "", "hex");
+      return got.length === expected.length && timingSafeEqual(got, expected);
+    });
 }

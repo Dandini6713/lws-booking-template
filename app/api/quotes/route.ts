@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import config from "@/business.config";
+import { currentBusiness } from "@/lib/business";
 import { createBooking } from "@/lib/store";
 import { notifyNew } from "@/lib/notify";
 import { clean, contactErrors } from "@/lib/validate";
@@ -7,6 +7,9 @@ import { clean, contactErrors } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  const biz = await currentBusiness();
+  if (!biz) return NextResponse.json({ error: "No booking page here" }, { status: 404 });
+  const config = biz.settings;
   const body = await req.json().catch(() => ({}));
   if (clean(body.company)) return NextResponse.json({ ok: true });
 
@@ -21,7 +24,7 @@ export async function POST(req: Request) {
   if (!/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(postcode)) errors.postcode = "Please add a full UK postcode";
   if (Object.keys(errors).length) return NextResponse.json({ errors }, { status: 422 });
 
-  const b = await createBooking({
+  const b = await createBooking(biz, {
     ...contact,
     kind: "quote",
     notes,
@@ -35,6 +38,6 @@ export async function POST(req: Request) {
     preferred_window: null,
     deposit_amount: null,
   });
-  await notifyNew(b);
+  await notifyNew(biz, b);
   return NextResponse.json({ id: b.id });
 }
