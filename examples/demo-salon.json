@@ -1,0 +1,76 @@
+{
+  "demo": true,
+  "business": {
+    "name": "Willow Room Hair and Beauty",
+    "shortName": "Willow Room",
+    "strapline": "A demo booking page from Local Web Studio.",
+    "phone": "0151 496 0123",
+    "email": "danny@localwebstudio.co.uk",
+    "address": "Demo salon, Prescot",
+    "website": "https://localwebstudio.co.uk",
+    "notifyEmail": "danny@localwebstudio.co.uk"
+  },
+  "mode": "booking",
+  "tier": "addon",
+  "brand": {
+    "displayFont": "Fraunces",
+    "bodyFont": "DM Sans",
+    "colours": {
+      "ink": "#23201c",
+      "paper": "#f4efe7",
+      "surface": "#fffcf7",
+      "accent": "#3f5a4a",
+      "accentInk": "#ffffff",
+      "muted": "#746c62",
+      "line": "#e3dacd"
+    },
+    "radius": "12px"
+  },
+  "copy": {
+    "heroLine": "Pick a treatment, pick a time, done. No app, no account, no booking fees.",
+    "confirmLine": "A confirmation is on its way to your inbox, with a reminder the day before.",
+    "cancellationPolicy": "Please give 24 hours notice to change or cancel. Deposits come off the price on the day."
+  },
+  "services": [
+    { "id": "cut", "name": "Cut and blow dry", "duration": 60, "price": 42 },
+    { "id": "colour", "name": "Full colour", "duration": 120, "price": 85, "note": "Patch test needed 48 hours before" },
+    { "id": "balayage", "name": "Balayage", "duration": 180, "price": 140, "note": "Includes toner and gloss" },
+    { "id": "blowdry", "name": "Blow dry", "duration": 45, "price": 28 },
+    { "id": "brows", "name": "Brow shape and tint", "duration": 30, "price": 20 },
+    { "id": "facial", "name": "Signature facial", "duration": 60, "price": 55 },
+    { "id": "consult", "name": "Colour consultation and patch test", "duration": 20, "price": null }
+  ],
+  "hours": {
+    "week": {
+      "2": { "open": "09:00", "close": "17:30" },
+      "3": { "open": "09:00", "close": "17:30" },
+      "4": { "open": "10:00", "close": "20:00" },
+      "5": { "open": "09:00", "close": "17:30" },
+      "6": { "open": "08:30", "close": "16:00" }
+    },
+    "slotStep": 15,
+    "bookAheadDays": 42,
+    "minNotice": 60,
+    "closedDates": ["2026-12-25", "2026-12-26", "2027-01-01"]
+  },
+  "staff": [
+    { "id": "lauren", "name": "Lauren", "role": "Owner and colourist", "services": ["cut", "colour", "balayage", "blowdry", "consult"] },
+    {
+      "id": "kerry",
+      "name": "Kerry",
+      "role": "Stylist",
+      "services": ["cut", "blowdry", "consult"],
+      "week": { "3": { "open": "12:00", "close": "17:30" }, "4": { "open": "10:00", "close": "20:00" }, "5": { "open": "09:00", "close": "17:30" }, "6": { "open": "08:30", "close": "16:00" } }
+    },
+    {
+      "id": "nadia",
+      "name": "Nadia",
+      "role": "Beauty therapist",
+      "services": ["brows", "facial"],
+      "week": { "2": { "open": "09:00", "close": "17:30" }, "4": { "open": "12:00", "close": "20:00" }, "6": { "open": "08:30", "close": "16:00" } }
+    }
+  ],
+  "pickStaff": true,
+  "payments": { "currency": "gbp", "deposit": 10 },
+  "reminders": { "hoursBefore": 24, "reviewLink": "" }
+}

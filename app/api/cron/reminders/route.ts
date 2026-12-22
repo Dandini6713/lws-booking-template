@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { allBusinesses } from "@/lib/business";
 import { dueForReminder, updateBooking } from "@/lib/store";
 import { notifyReminder } from "@/lib/notify";
+import { topUpDemo } from "@/lib/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
       continue;
     }
     try {
+      if (biz.settings.demo) await topUpDemo(biz);
       const due = await dueForReminder(biz, biz.settings.reminders.hoursBefore);
       for (const b of due) {
         await notifyReminder(biz, b);

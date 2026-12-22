@@ -95,7 +95,7 @@ export default function AdminBoard({
         </button>
       </nav>
 
-      {demo && <div className="banner">Demo mode. These are sample bookings and changes reset when the server restarts.</div>}
+      {demo && <div className="banner">Demo dashboard. These are sample bookings plus anything people book while trying the page.</div>}
 
       <header className="admin-head">
         <h1 className="display">{prettyDate(today)}</h1>

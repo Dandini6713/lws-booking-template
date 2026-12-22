@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
+import { readFileSync } from "node:fs";
 import config, { featuresFor, type Features, type Settings } from "@/business.config";
 import { db, isDemo } from "./db";
 import { checkSettings } from "./settings";
@@ -28,11 +29,25 @@ export type Biz = {
 
 export const serviceMode = process.env.BOOKING_SERVICE === "on" && !isDemo;
 
+/**
+ * BOOKING_PREVIEW_FILE (single mode only) points at a client's settings JSON, so their page can be seen
+ * on sample data before they're added to the service: BOOKING_PREVIEW_FILE=examples/demo-salon.json npm run dev
+ */
+function previewSettings(): Settings {
+  const file = process.env.BOOKING_PREVIEW_FILE;
+  if (!file) return config;
+  const checked = checkSettings(JSON.parse(readFileSync(file, "utf8")));
+  if (!checked.ok) throw new Error(`BOOKING_PREVIEW_FILE needs fixing: ${checked.errors.join("; ")}`);
+  return checked.settings;
+}
+
+const singleSettings = previewSettings();
+
 export const single: Biz = {
   id: null,
   slug: "single",
-  settings: config,
-  features: featuresFor(config),
+  settings: singleSettings,
+  features: featuresFor(singleSettings),
   adminHash: null,
   stripeAccount: null,
 };

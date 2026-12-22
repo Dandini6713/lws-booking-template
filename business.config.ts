@@ -154,6 +154,11 @@ export type Settings = Omit<typeof config, "mode" | "tier"> & {
   tier: Tier;
   /** Override single feature switches for one business. */
   features?: Partial<Features>;
+  /**
+   * A sales demo, not a real business: a clear demo banner, deposits walked through without taking
+   * money, dashboard password "demo", and fresh sample bookings topped up every day.
+   */
+  demo?: boolean;
 };
 
 export type Features = { dashboard: boolean; sms: boolean; payments: boolean; reminders: boolean; liveSlots: boolean };

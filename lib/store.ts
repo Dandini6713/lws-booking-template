@@ -1,11 +1,10 @@
 import "server-only";
-import config from "@/business.config";
 import type { Booking, NewBooking } from "./types";
 import { addDays, dateIn, zonedToUtc } from "./time";
-import { hoursOn, staffFor } from "./slots";
+import { hoursOn, rulesOf, staffFor } from "./slots";
 
 import { db, isDemo } from "./db";
-import type { Biz } from "./business";
+import { single, type Biz } from "./business";
 
 /**
  * Data layer. Supabase when keys are set, otherwise demo mode (sample bookings in memory, single mode only).
@@ -26,6 +25,7 @@ function scoped<Q>(q: Q, biz: Biz): Q {
 const g = globalThis as unknown as { __demo?: Booking[] };
 
 function seed(): Booking[] {
+  const config = single.settings;
   const tz = config.hours.timezone;
   const today = dateIn(Date.now(), tz);
   const people = [
@@ -74,7 +74,8 @@ function seed(): Booking[] {
 }
 
 function demoStaff(serviceId: string, date: string, i: number) {
-  const team = staffFor(serviceId).filter((s) => hoursOn(s, date));
+  const rules = rulesOf(single.settings);
+  const team = staffFor(serviceId, rules).filter((s) => hoursOn(s, date, rules));
   const s = team[i % Math.max(team.length, 1)];
   return { staff_id: s?.id ?? null, staff_name: s?.name ?? null };
 }
@@ -141,7 +142,7 @@ export async function createBooking(biz: Biz, input: NewBooking): Promise<Bookin
   const row = {
     status: "pending" as const,
     deposit_status: "none" as const,
-    reminder_sent: false,
+    reminder_sent: input.email.endsWith("@example.com"),
     ...input,
     staff_id: input.staff_id ?? null,
     staff_name: input.staff_name ?? null,

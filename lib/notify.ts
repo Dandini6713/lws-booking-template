@@ -34,6 +34,8 @@ function fromFor(biz: Biz) {
 }
 
 export async function sendEmail(biz: Biz, to: string, subject: string, text: string) {
+  // Sample people use the reserved example domains; never try to mail them.
+  if (/@example\.(com|co\.uk|org)$/i.test(to)) return;
   const key = process.env.RESEND_API_KEY;
   const from = fromFor(biz);
   if (!key || !from) {

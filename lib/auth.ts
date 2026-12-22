@@ -13,7 +13,11 @@ import type { Biz } from "./business";
 
 const COOKIE = "owner_session";
 
+/** A demo business with no password set opens with "demo", so prospects can try the dashboard. */
+const demoOpen = (biz: Biz) => Boolean(biz.id && biz.settings.demo && !biz.adminHash);
+
 function secretFor(biz: Biz) {
+  if (demoOpen(biz)) return "demo-business";
   if (biz.id) return biz.adminHash ?? "";
   return process.env.ADMIN_PASSWORD || (isDemo ? "demo" : "");
 }
@@ -29,6 +33,7 @@ export function hashPassword(plain: string, salt = randomBytes(16).toString("hex
 }
 
 export function checkPassword(biz: Biz, attempt: string) {
+  if (demoOpen(biz)) return attempt.trim().toLowerCase() === "demo";
   if (biz.id) {
     const [kind, salt, hash] = (biz.adminHash ?? "").split("$");
     if (kind !== "scrypt" || !salt || !hash) return false;

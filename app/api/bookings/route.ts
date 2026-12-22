@@ -64,7 +64,8 @@ export async function POST(req: Request) {
   if (config.staff.length && !staffId) return gone;
   const member = config.staff.find((s) => s.id === staffId) ?? null;
 
-  const takeDeposit = features.payments && config.payments.deposit > 0 && stripeReady(biz);
+  // A demo business walks through the deposit step on its own page instead of taking real money.
+  const takeDeposit = features.payments && config.payments.deposit > 0 && (stripeReady(biz) || config.demo === true);
   let b;
   try {
     b = await createBooking(biz, {
@@ -85,6 +86,7 @@ export async function POST(req: Request) {
     throw e;
   }
 
+  if (takeDeposit && config.demo) return NextResponse.json({ id: b.id, checkout: `/demo-pay?id=${encodeURIComponent(b.id)}` });
   if (takeDeposit) {
     const origin = req.headers.get("origin") ?? new URL(req.url).origin;
     const url = await depositCheckout(biz, b, origin);

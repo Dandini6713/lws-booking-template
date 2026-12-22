@@ -108,6 +108,7 @@ export function checkSettings(raw: unknown): { ok: true; settings: Settings } | 
       hours,
       staff,
       pickStaff: raw.pickStaff !== false,
+      demo: raw.demo === true,
       payments,
       reminders: { ...defaults.reminders, ...(isObj(raw.reminders) ? raw.reminders : {}) } as Settings["reminders"],
     },
